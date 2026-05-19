@@ -6,36 +6,48 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/google/uuid"
 	"github.com/jordanrogrs/goserver/internal/database"
 )
 
-func handlerValidateChirp(w http.ResponseWriter, r *http.Request) {
-	type chirpVals struct {
-		Body string `json:"body"`
-	}
-	type returnVals struct {
-		CleanedBody string `json:"cleaned_body"`
+func (cfg *apiConfig) handlerCreateChirp(w http.ResponseWriter, r *http.Request) {
+	type requestVals struct {
+		Body   string    `json:"body"`
+		UserID uuid.UUID `json:"user_id"`
 	}
 
 	decoder := json.NewDecoder(r.Body)
-	chirp := chirpVals{}
-	err := decoder.Decode(&chirp)
+	req := requestVals{}
+	err := decoder.Decode(&req)
 	if err != nil {
 		log.Printf("Error decoding parameters: %s", err)
 		respondWithError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 
-	if len(chirp.Body) > 140 {
+	if len(req.Body) > 140 {
 		respondWithError(w, http.StatusBadRequest, "Chirp is too long")
 		return
 	}
 
-	cleanBody := cleanChirp(chirp.Body)
-	resp := returnVals{
-		CleanedBody: cleanBody,
+	if req.Body == "" {
+		respondWithError(w, http.StatusBadRequest, "Chirp must contain characters")
+		return
 	}
-	respondWithJSON(w, http.StatusOK, resp)
+
+	params := database.CreateChirpParams{
+		Body:   cleanChirp(req.Body),
+		UserID: req.UserID,
+	}
+
+	dbChirp, err := cfg.dbQueries.CreateChirp(r.Context(), params)
+	if err != nil {
+		log.Printf("Error creating chirp: %s", err)
+		respondWithError(w, http.StatusInternalServerError, "Error creating chirp")
+		return
+	}
+	chirp := mapChirp(dbChirp)
+	respondWithJSON(w, http.StatusCreated, chirp)
 }
 
 func cleanChirp(body string) string {
@@ -55,6 +67,20 @@ func cleanChirp(body string) string {
 		newWords = append(newWords, word)
 	}
 	return strings.Join(newWords, " ")
+}
+
+func (cfg *apiConfig) handlerGetChirps(w http.ResponseWriter, r *http.Request) {
+	dbChirps, err := cfg.dbQueries.GetChirps(r.Context())
+	if err != nil {
+		log.Printf("Error getting chirps: %s", err)
+		respondWithError(w, http.StatusInternalServerError, "Error getting chirps")
+		return
+	}
+	chirps := []Chirp{}
+	for _, dbChirp := range dbChirps {
+		chirps = append(chirps, mapChirp(dbChirp))
+	}
+	respondWithJSON(w, http.StatusOK, chirps)
 }
 
 func (cfg *apiConfig) handlerCreateUser(w http.ResponseWriter, r *http.Request) {
@@ -79,7 +105,7 @@ func (cfg *apiConfig) handlerCreateUser(w http.ResponseWriter, r *http.Request) 
 	dbUser, err := cfg.dbQueries.CreateUser(r.Context(), req.Email)
 	if err != nil {
 		log.Printf("Error creating user: %s", err)
-		respondWithError(w, http.StatusInternalServerError, err.Error())
+		respondWithError(w, http.StatusInternalServerError, "Error creating user")
 		return
 	}
 	user := mapUser(dbUser)
@@ -92,5 +118,15 @@ func mapUser(u database.User) User {
 		CreatedAt: u.CreatedAt,
 		UpdatedAt: u.UpdatedAt,
 		Email:     u.Email,
+	}
+}
+
+func mapChirp(c database.Chirp) Chirp {
+	return Chirp{
+		ID:        c.ID,
+		CreatedAt: c.CreatedAt,
+		UpdatedAt: c.UpdatedAt,
+		Body:      c.Body,
+		UserID:    c.UserID,
 	}
 }
