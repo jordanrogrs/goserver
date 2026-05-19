@@ -83,6 +83,24 @@ func (cfg *apiConfig) handlerGetChirps(w http.ResponseWriter, r *http.Request) {
 	respondWithJSON(w, http.StatusOK, chirps)
 }
 
+func (cfg *apiConfig) handlerGetChirp(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	uid, err := uuid.Parse(id)
+	if err != nil {
+		log.Printf("User ID incorrect: %s", err)
+		respondWithError(w, http.StatusBadRequest, "User id incorrect")
+		return
+	}
+	dbChirp, err := cfg.dbQueries.GetChirp(r.Context(), uid)
+	if err != nil {
+		log.Printf("Error getting chirp: %s", err)
+		respondWithError(w, http.StatusNotFound, "Chirp not found")
+		return
+	}
+	chirp := mapChirp(dbChirp)
+	respondWithJSON(w, http.StatusOK, chirp)
+}
+
 func (cfg *apiConfig) handlerCreateUser(w http.ResponseWriter, r *http.Request) {
 	type requestVals struct {
 		Email string `json:"email"`
