@@ -1,6 +1,6 @@
 ## IMPORTANT DISCLAIMER
 
-This was a guided project from [boot.dev](https://www.boot.dev). It is a learning-focused backend API built around idiomatic Go HTTP handlers, PostgreSQL persistence, generated database queries, and explicit authentication flows. The code is intentionally simple and framework-light, using Go's standard `net/http` router patterns.
+This was a guided project from [boot.dev](https://www.boot.dev). It is a learning-focused backend API built around idiomatic Go HTTP handlers, PostgreSQL persistence, generated database queries, and explicit authentication flows. The code is intentionally simple and framework-light, using Go's standard `net/http` router patterns. This README.md was generated with ChatGPT.
 
 # Chirpy API 
 
