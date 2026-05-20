@@ -100,8 +100,8 @@ func (cfg *apiConfig) handlerGetChirp(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	uid, err := uuid.Parse(id)
 	if err != nil {
-		log.Printf("User ID incorrect: %s", err)
-		respondWithError(w, http.StatusBadRequest, "User id incorrect")
+		log.Printf("Chirp ID incorrect: %s", err)
+		respondWithError(w, http.StatusBadRequest, "Chirp ID incorrect")
 		return
 	}
 	dbChirp, err := cfg.dbQueries.GetChirp(r.Context(), uid)
@@ -112,6 +112,49 @@ func (cfg *apiConfig) handlerGetChirp(w http.ResponseWriter, r *http.Request) {
 	}
 	chirp := mapChirp(dbChirp)
 	respondWithJSON(w, http.StatusOK, chirp)
+}
+
+func (cfg *apiConfig) handlerDeleteChirp(w http.ResponseWriter, r *http.Request) {
+	token, err := auth.GetBearerToken(r.Header)
+	if err != nil {
+		log.Printf("Error getting token: %s", err)
+		respondWithError(w, http.StatusUnauthorized, "User not authorized")
+		return
+	}
+	userID, err := auth.ValidateJWT(token, cfg.JWTSecret)
+	if err != nil {
+		log.Printf("Error validating token: %s", err)
+		respondWithError(w, http.StatusUnauthorized, "User not authorized")
+		return
+	}
+
+	id := r.PathValue("id")
+	chirpID, err := uuid.Parse(id)
+	if err != nil {
+		log.Printf("Chirp ID incorrect: %s", err)
+		respondWithError(w, http.StatusBadRequest, "Chirp ID incorrect")
+		return
+	}
+	dbChirp, err := cfg.dbQueries.GetChirp(r.Context(), chirpID)
+	if err != nil {
+		log.Printf("Error getting chirp: %s", err)
+		respondWithError(w, http.StatusNotFound, "Chirp not found")
+		return
+	}
+
+	if dbChirp.UserID != userID {
+		log.Printf("User not authorized to delete chirp")
+		respondWithError(w, http.StatusForbidden, "User not authorized to delete chirp")
+		return
+	}
+
+	err = cfg.dbQueries.DeleteChirp(r.Context(), chirpID)
+	if err != nil {
+		log.Printf("Error deleting chirp: %s", err)
+		respondWithError(w, http.StatusInternalServerError, "Error deleting chirp")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func mapChirp(c database.Chirp) Chirp {
