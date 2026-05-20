@@ -101,44 +101,6 @@ func (cfg *apiConfig) handlerGetChirp(w http.ResponseWriter, r *http.Request) {
 	respondWithJSON(w, http.StatusOK, chirp)
 }
 
-func (cfg *apiConfig) handlerCreateUser(w http.ResponseWriter, r *http.Request) {
-	type requestVals struct {
-		Email string `json:"email"`
-	}
-
-	decoder := json.NewDecoder(r.Body)
-	req := requestVals{}
-	err := decoder.Decode(&req)
-	if err != nil {
-		log.Printf("Error decoding parameters: %s", err)
-		respondWithError(w, http.StatusBadRequest, err.Error())
-		return
-	}
-
-	if req.Email == "" {
-		respondWithError(w, http.StatusBadRequest, "Email is required")
-		return
-	}
-
-	dbUser, err := cfg.dbQueries.CreateUser(r.Context(), req.Email)
-	if err != nil {
-		log.Printf("Error creating user: %s", err)
-		respondWithError(w, http.StatusInternalServerError, "Error creating user")
-		return
-	}
-	user := mapUser(dbUser)
-	respondWithJSON(w, http.StatusCreated, user)
-}
-
-func mapUser(u database.User) User {
-	return User{
-		ID:        u.ID,
-		CreatedAt: u.CreatedAt,
-		UpdatedAt: u.UpdatedAt,
-		Email:     u.Email,
-	}
-}
-
 func mapChirp(c database.Chirp) Chirp {
 	return Chirp{
 		ID:        c.ID,
