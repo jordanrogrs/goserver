@@ -5,6 +5,7 @@ import (
 	"log"
 	"net/http"
 
+	"github.com/google/uuid"
 	"github.com/jordanrogrs/goserver/internal/auth"
 	"github.com/jordanrogrs/goserver/internal/database"
 )
@@ -205,12 +206,44 @@ func (cfg *apiConfig) handlerUpdateUser(w http.ResponseWriter, r *http.Request) 
 	respondWithJSON(w, http.StatusOK, user)
 }
 
+func (cfg *apiConfig) handlerUpgradeChirpyRed(w http.ResponseWriter, r *http.Request) {
+	type requestVals struct {
+		Event string `json:"event"`
+		Data  struct {
+			UserID uuid.UUID `json:"user_id"`
+		} `json:"data"`
+	}
+
+	decoder := json.NewDecoder(r.Body)
+	req := requestVals{}
+	err := decoder.Decode(&req)
+	if err != nil {
+		log.Printf("Error decoding webhook: %s", err)
+		respondWithError(w, http.StatusBadRequest, "Bad request")
+		return
+	}
+
+	if req.Event != "user.upgraded" {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+
+	err = cfg.dbQueries.UpgradeChirpyRed(r.Context(), req.Data.UserID)
+	if err != nil {
+		log.Printf("Error upgrading user: %s", err)
+		respondWithError(w, http.StatusNotFound, "User not found")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func mapUser(u database.User, token, refreshToken string) User {
 	return User{
 		ID:           u.ID,
 		CreatedAt:    u.CreatedAt,
 		UpdatedAt:    u.UpdatedAt,
 		Email:        u.Email,
+		IsChirpyRed:  u.IsChirpyRed,
 		Token:        token,
 		RefreshToken: refreshToken,
 	}
