@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"log"
 	"net/http"
+	"time"
 
 	"github.com/jordanrogrs/goserver/internal/auth"
 	"github.com/jordanrogrs/goserver/internal/database"
@@ -11,8 +12,9 @@ import (
 
 func (cfg *apiConfig) handlerLogin(w http.ResponseWriter, r *http.Request) {
 	type requestVals struct {
-		Email    string `json:"email"`
-		Password string `json:"password"`
+		Email            string `json:"email"`
+		Password         string `json:"password"`
+		ExpiresInSeconds int    `json:"expires_in_seconds"`
 	}
 
 	decoder := json.NewDecoder(r.Body)
@@ -35,7 +37,19 @@ func (cfg *apiConfig) handlerLogin(w http.ResponseWriter, r *http.Request) {
 		respondWithError(w, http.StatusUnauthorized, "Incorrect email or password")
 		return
 	}
-	user := mapUser(userLogin)
+
+	seconds := req.ExpiresInSeconds
+	if seconds <= 0 || seconds > 3600 {
+		seconds = 3600
+	}
+	duration := time.Duration(seconds) * time.Second
+	token, err := auth.MakeJWT(userLogin.ID, cfg.JWTSecret, duration)
+	if err != nil {
+		log.Printf("Error making token: %s", err)
+		respondWithError(w, http.StatusInternalServerError, "Couldn't log in")
+		return
+	}
+	user := mapUser(userLogin, token)
 	respondWithJSON(w, http.StatusOK, user)
 }
 
@@ -81,15 +95,16 @@ func (cfg *apiConfig) handlerCreateUser(w http.ResponseWriter, r *http.Request) 
 		respondWithError(w, http.StatusInternalServerError, "Error creating user")
 		return
 	}
-	user := mapUser(dbUser)
+	user := mapUser(dbUser, "")
 	respondWithJSON(w, http.StatusCreated, user)
 }
 
-func mapUser(u database.User) User {
+func mapUser(u database.User, token string) User {
 	return User{
 		ID:        u.ID,
 		CreatedAt: u.CreatedAt,
 		UpdatedAt: u.UpdatedAt,
 		Email:     u.Email,
+		Token:     token,
 	}
 }

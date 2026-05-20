@@ -3,6 +3,8 @@ package auth
 import (
 	"errors"
 	"fmt"
+	"net/http"
+	"strings"
 	"time"
 
 	"github.com/alexedwards/argon2id"
@@ -72,4 +74,23 @@ func ValidateJWT(tokenString, tokenSecret string) (uuid.UUID, error) {
 		return uuid.Nil, fmt.Errorf("invalid user ID: %s", err)
 	}
 	return id, nil
+}
+
+func GetBearerToken(headers http.Header) (string, error) {
+	token := headers.Get("Authorization")
+	if token == "" {
+		return "", errors.New("Bearer token missing")
+	}
+
+	if !strings.HasPrefix(token, "Bearer ") {
+		return "", errors.New("malformed Bearer prefix")
+	}
+	bearerToken := strings.TrimPrefix(token, "Bearer ")
+	bearerToken = strings.TrimSpace(bearerToken)
+
+	if bearerToken == "" {
+		return "", errors.New("Bearer token missing")
+	}
+
+	return bearerToken, nil
 }

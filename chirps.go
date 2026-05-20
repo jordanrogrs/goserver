@@ -7,18 +7,31 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
+	"github.com/jordanrogrs/goserver/internal/auth"
 	"github.com/jordanrogrs/goserver/internal/database"
 )
 
 func (cfg *apiConfig) handlerCreateChirp(w http.ResponseWriter, r *http.Request) {
+	token, err := auth.GetBearerToken(r.Header)
+	if err != nil {
+		log.Printf("Error getting token: %s", err)
+		respondWithError(w, http.StatusUnauthorized, "User not authorized")
+		return
+	}
+	userID, err := auth.ValidateJWT(token, cfg.JWTSecret)
+	if err != nil {
+		log.Printf("Error validating token: %s", err)
+		respondWithError(w, http.StatusUnauthorized, "User not authorized")
+		return
+	}
+
 	type requestVals struct {
-		Body   string    `json:"body"`
-		UserID uuid.UUID `json:"user_id"`
+		Body string `json:"body"`
 	}
 
 	decoder := json.NewDecoder(r.Body)
 	req := requestVals{}
-	err := decoder.Decode(&req)
+	err = decoder.Decode(&req)
 	if err != nil {
 		log.Printf("Error decoding parameters: %s", err)
 		respondWithError(w, http.StatusBadRequest, err.Error())
@@ -37,7 +50,7 @@ func (cfg *apiConfig) handlerCreateChirp(w http.ResponseWriter, r *http.Request)
 
 	params := database.CreateChirpParams{
 		Body:   cleanChirp(req.Body),
-		UserID: req.UserID,
+		UserID: userID,
 	}
 
 	dbChirp, err := cfg.dbQueries.CreateChirp(r.Context(), params)

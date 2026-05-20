@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"net/http"
 	"testing"
 	"time"
 
@@ -114,6 +115,76 @@ func TestValidateJWT(t *testing.T) {
 			}
 			if gotUserID != tt.wantUserID {
 				t.Errorf("ValidateJWT() gotUserID = %v, want %v", gotUserID, tt.wantUserID)
+			}
+		})
+	}
+}
+
+func TestGetBearerToken(t *testing.T) {
+	tests := []struct {
+		name    string
+		headers http.Header
+		want    string
+		wantErr bool
+	}{
+		{
+			name:    "Missing Header",
+			headers: http.Header{},
+			want:    "",
+			wantErr: true,
+		},
+		{
+			name:    "Valid Header - token123",
+			headers: http.Header{"Authorization": {"Bearer token123"}},
+			want:    "token123",
+			wantErr: false,
+		},
+		{
+			name:    "Valid Header - Bearer",
+			headers: http.Header{"Authorization": {"Bearer Bearer"}},
+			want:    "Bearer",
+			wantErr: false,
+		},
+		{
+			name:    "Valid Header - extra whitespace",
+			headers: http.Header{"Authorization": {"Bearer token123 "}},
+			want:    "token123",
+			wantErr: false,
+		},
+		{
+			name:    "Invalid Header - no space",
+			headers: http.Header{"Authorization": {"Bearertoken123"}},
+			want:    "",
+			wantErr: true,
+		},
+		{
+			name:    "Invalid Header - missing token",
+			headers: http.Header{"Authorization": {"Bearer "}},
+			want:    "",
+			wantErr: true,
+		},
+		{
+			name:    "Invalid Header - lowercase bearer",
+			headers: http.Header{"Authorization": {"bearer token123"}},
+			want:    "",
+			wantErr: true,
+		},
+		{
+			name:    "Invalid Header - misspelled bearer",
+			headers: http.Header{"Authorization": {"Beare token123"}},
+			want:    "",
+			wantErr: true,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			match, err := GetBearerToken(tt.headers)
+			if (err != nil) != tt.wantErr {
+				t.Errorf("GetBearerToken() error = %v, wantErr %v", err, tt.wantErr)
+			}
+			if match != tt.want {
+				t.Errorf("GetBearerToken() expects %v, got %v", tt.want, match)
 			}
 		})
 	}
