@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"log"
 	"net/http"
+	"sort"
 	"strings"
 
 	"github.com/google/uuid"
@@ -107,6 +108,14 @@ func (cfg *apiConfig) handlerGetChirps(w http.ResponseWriter, r *http.Request) {
 	for _, dbChirp := range dbChirps {
 		chirps = append(chirps, mapChirp(dbChirp))
 	}
+
+	sortOrder := getSortOrder(r)
+	if sortOrder == "desc" {
+		sort.Slice(chirps, func(i, j int) bool {
+			return chirps[i].CreatedAt.After(chirps[j].CreatedAt)
+		})
+	}
+
 	respondWithJSON(w, http.StatusOK, chirps)
 }
 
@@ -187,4 +196,12 @@ func getAuthorID(r *http.Request) (uuid.UUID, error) {
 		return uuid.Nil, nil
 	}
 	return uuid.Parse(author)
+}
+
+func getSortOrder(r *http.Request) string {
+	sort := r.URL.Query().Get("sort")
+	if sort == "desc" {
+		return sort
+	}
+	return "asc"
 }
