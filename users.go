@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"log"
 	"net/http"
-	"time"
 
 	"github.com/jordanrogrs/goserver/internal/auth"
 	"github.com/jordanrogrs/goserver/internal/database"
@@ -12,9 +11,8 @@ import (
 
 func (cfg *apiConfig) handlerLogin(w http.ResponseWriter, r *http.Request) {
 	type requestVals struct {
-		Email            string `json:"email"`
-		Password         string `json:"password"`
-		ExpiresInSeconds int    `json:"expires_in_seconds"`
+		Email    string `json:"email"`
+		Password string `json:"password"`
 	}
 
 	decoder := json.NewDecoder(r.Body)
@@ -38,19 +36,67 @@ func (cfg *apiConfig) handlerLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	seconds := req.ExpiresInSeconds
-	if seconds <= 0 || seconds > 3600 {
-		seconds = 3600
-	}
-	duration := time.Duration(seconds) * time.Second
-	token, err := auth.MakeJWT(userLogin.ID, cfg.JWTSecret, duration)
+	token, err := auth.MakeJWT(userLogin.ID, cfg.JWTSecret)
 	if err != nil {
 		log.Printf("Error making token: %s", err)
-		respondWithError(w, http.StatusInternalServerError, "Couldn't log in")
+		respondWithError(w, http.StatusInternalServerError, "Error loggin in")
 		return
 	}
-	user := mapUser(userLogin, token)
+
+	refreshToken := auth.MakeRefreshToken()
+
+	dbRefreshToken, err := cfg.dbQueries.CreateRefreshToken(r.Context(), database.CreateRefreshTokenParams{
+		Token:  refreshToken,
+		UserID: userLogin.ID,
+	})
+	if err != nil {
+		log.Printf("Error making refresh token: %s", err)
+		respondWithError(w, http.StatusInternalServerError, "Error logging in")
+		return
+	}
+
+	user := mapUser(userLogin, token, dbRefreshToken.Token)
 	respondWithJSON(w, http.StatusOK, user)
+}
+
+func (cfg *apiConfig) handlerRefresh(w http.ResponseWriter, r *http.Request) {
+	refreshToken, err := auth.GetBearerToken(r.Header)
+	if err != nil {
+		log.Printf("Error getting refresh token: %s", err)
+		respondWithError(w, http.StatusUnauthorized, "Invalid token")
+		return
+	}
+	dbRefreshToken, err := cfg.dbQueries.GetRefreshToken(r.Context(), refreshToken)
+	if err != nil {
+		log.Printf("Error getting refresh token: %s", err)
+		respondWithError(w, http.StatusUnauthorized, "Invalid token")
+		return
+	}
+
+	token, err := auth.MakeJWT(dbRefreshToken.UserID, cfg.JWTSecret)
+	if err != nil {
+		log.Printf("Error getting token: %s", err)
+		respondWithError(w, http.StatusUnauthorized, "Invalid token")
+		return
+	}
+
+	respondWithJSON(w, http.StatusOK, map[string]string{"token": token})
+}
+
+func (cfg *apiConfig) handlerRevoke(w http.ResponseWriter, r *http.Request) {
+	refreshToken, err := auth.GetBearerToken(r.Header)
+	if err != nil {
+		log.Printf("Error getting refresh token: %s", err)
+		respondWithError(w, http.StatusUnauthorized, "Invalid token")
+		return
+	}
+	err = cfg.dbQueries.RevokeRefreshToken(r.Context(), refreshToken)
+	if err != nil {
+		log.Printf("Error revoking refresh token: %s", err)
+		respondWithError(w, http.StatusUnauthorized, "Invalid token")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (cfg *apiConfig) handlerCreateUser(w http.ResponseWriter, r *http.Request) {
@@ -95,16 +141,17 @@ func (cfg *apiConfig) handlerCreateUser(w http.ResponseWriter, r *http.Request) 
 		respondWithError(w, http.StatusInternalServerError, "Error creating user")
 		return
 	}
-	user := mapUser(dbUser, "")
+	user := mapUser(dbUser, "", "")
 	respondWithJSON(w, http.StatusCreated, user)
 }
 
-func mapUser(u database.User, token string) User {
+func mapUser(u database.User, token, refreshToken string) User {
 	return User{
-		ID:        u.ID,
-		CreatedAt: u.CreatedAt,
-		UpdatedAt: u.UpdatedAt,
-		Email:     u.Email,
-		Token:     token,
+		ID:           u.ID,
+		CreatedAt:    u.CreatedAt,
+		UpdatedAt:    u.UpdatedAt,
+		Email:        u.Email,
+		Token:        token,
+		RefreshToken: refreshToken,
 	}
 }
