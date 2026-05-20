@@ -18,7 +18,7 @@ func (cfg *apiConfig) handlerCreateChirp(w http.ResponseWriter, r *http.Request)
 		respondWithError(w, http.StatusUnauthorized, "User not authorized")
 		return
 	}
-	userID, err := auth.ValidateJWT(token, cfg.JWTSecret)
+	userID, err := auth.ValidateJWT(token, cfg.jwtSecret)
 	if err != nil {
 		log.Printf("Error validating token: %s", err)
 		respondWithError(w, http.StatusUnauthorized, "User not authorized")
@@ -121,7 +121,7 @@ func (cfg *apiConfig) handlerDeleteChirp(w http.ResponseWriter, r *http.Request)
 		respondWithError(w, http.StatusUnauthorized, "User not authorized")
 		return
 	}
-	userID, err := auth.ValidateJWT(token, cfg.JWTSecret)
+	userID, err := auth.ValidateJWT(token, cfg.jwtSecret)
 	if err != nil {
 		log.Printf("Error validating token: %s", err)
 		respondWithError(w, http.StatusUnauthorized, "User not authorized")

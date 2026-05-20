@@ -37,7 +37,7 @@ func (cfg *apiConfig) handlerLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	token, err := auth.MakeJWT(userLogin.ID, cfg.JWTSecret)
+	token, err := auth.MakeJWT(userLogin.ID, cfg.jwtSecret)
 	if err != nil {
 		log.Printf("Error making token: %s", err)
 		respondWithError(w, http.StatusInternalServerError, "Error loggin in")
@@ -74,7 +74,7 @@ func (cfg *apiConfig) handlerRefresh(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	token, err := auth.MakeJWT(dbRefreshToken.UserID, cfg.JWTSecret)
+	token, err := auth.MakeJWT(dbRefreshToken.UserID, cfg.jwtSecret)
 	if err != nil {
 		log.Printf("Error getting token: %s", err)
 		respondWithError(w, http.StatusUnauthorized, "Invalid token")
@@ -153,7 +153,7 @@ func (cfg *apiConfig) handlerUpdateUser(w http.ResponseWriter, r *http.Request) 
 		respondWithError(w, http.StatusUnauthorized, "User not authorized")
 		return
 	}
-	userID, err := auth.ValidateJWT(token, cfg.JWTSecret)
+	userID, err := auth.ValidateJWT(token, cfg.jwtSecret)
 	if err != nil {
 		log.Printf("Error validating token: %s", err)
 		respondWithError(w, http.StatusUnauthorized, "User not authorized")
@@ -207,6 +207,19 @@ func (cfg *apiConfig) handlerUpdateUser(w http.ResponseWriter, r *http.Request) 
 }
 
 func (cfg *apiConfig) handlerUpgradeChirpyRed(w http.ResponseWriter, r *http.Request) {
+	apiKey, err := auth.GetAPIKey(r.Header)
+	if err != nil {
+		log.Printf("Error getting ApiKey: %s", err)
+		respondWithError(w, http.StatusUnauthorized, "Client not authorized")
+		return
+	}
+
+	if apiKey != cfg.apiKey {
+		log.Printf("Incorrect ApiKey")
+		respondWithError(w, http.StatusUnauthorized, "Incorrect ApiKey")
+		return
+	}
+
 	type requestVals struct {
 		Event string `json:"event"`
 		Data  struct {
@@ -216,7 +229,7 @@ func (cfg *apiConfig) handlerUpgradeChirpyRed(w http.ResponseWriter, r *http.Req
 
 	decoder := json.NewDecoder(r.Body)
 	req := requestVals{}
-	err := decoder.Decode(&req)
+	err = decoder.Decode(&req)
 	if err != nil {
 		log.Printf("Error decoding webhook: %s", err)
 		respondWithError(w, http.StatusBadRequest, "Bad request")

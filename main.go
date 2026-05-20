@@ -18,7 +18,8 @@ type apiConfig struct {
 	fileserverHits atomic.Int32
 	dbQueries      *database.Queries
 	platform       string
-	JWTSecret      string
+	jwtSecret      string
+	apiKey         string
 }
 
 type User struct {
@@ -47,7 +48,8 @@ func main() {
 
 	dbURL := os.Getenv("DB_URL")
 	platform := os.Getenv("PLATFORM")
-	JWTSecret := os.Getenv("JWT_SECRET")
+	jwtSecret := os.Getenv("JWT_SECRET")
+	apiKey := os.Getenv("POLKA_KEY")
 
 	db, err := sql.Open("postgres", dbURL)
 	if err != nil {
@@ -60,7 +62,8 @@ func main() {
 		fileserverHits: atomic.Int32{},
 		dbQueries:      q,
 		platform:       platform,
-		JWTSecret:      JWTSecret,
+		jwtSecret:      jwtSecret,
+		apiKey:         apiKey,
 	}
 
 	mux := http.NewServeMux()

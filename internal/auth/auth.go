@@ -106,3 +106,22 @@ func MakeRefreshToken() string {
 	rand.Read(bytes)
 	return hex.EncodeToString(bytes)
 }
+
+func GetAPIKey(headers http.Header) (string, error) {
+	key := headers.Get("Authorization")
+	if key == "" {
+		return "", errors.New("ApiKey missing")
+	}
+
+	if !strings.HasPrefix(key, "ApiKey ") {
+		return "", errors.New("malformed ApiKey prefix")
+	}
+	apiKey := strings.TrimPrefix(key, "ApiKey ")
+	apiKey = strings.TrimSpace(apiKey)
+
+	if apiKey == "" {
+		return "", errors.New("ApiKey missing")
+	}
+
+	return apiKey, nil
+}
