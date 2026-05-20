@@ -145,6 +145,66 @@ func (cfg *apiConfig) handlerCreateUser(w http.ResponseWriter, r *http.Request) 
 	respondWithJSON(w, http.StatusCreated, user)
 }
 
+func (cfg *apiConfig) handlerUpdateUser(w http.ResponseWriter, r *http.Request) {
+	token, err := auth.GetBearerToken(r.Header)
+	if err != nil {
+		log.Printf("Error getting token: %s", err)
+		respondWithError(w, http.StatusUnauthorized, "User not authorized")
+		return
+	}
+	userID, err := auth.ValidateJWT(token, cfg.JWTSecret)
+	if err != nil {
+		log.Printf("Error validating token: %s", err)
+		respondWithError(w, http.StatusUnauthorized, "User not authorized")
+		return
+	}
+
+	type requestVals struct {
+		Email    string `json:"email"`
+		Password string `json:"password"`
+	}
+
+	decoder := json.NewDecoder(r.Body)
+	req := requestVals{}
+	err = decoder.Decode(&req)
+	if err != nil {
+		log.Printf("Error decoding user: %s", err)
+		respondWithError(w, http.StatusBadRequest, "User incorrect")
+		return
+	}
+
+	if req.Email == "" {
+		respondWithError(w, http.StatusBadRequest, "Email is required")
+		return
+	}
+
+	if req.Password == "" {
+		respondWithError(w, http.StatusBadRequest, "Password is required")
+		return
+	}
+
+	hash, err := auth.HashPassword(req.Password)
+	if err != nil {
+		respondWithError(w, http.StatusInternalServerError, "Error setting password")
+		return
+	}
+
+	params := database.UpdateUserParams{
+		Email:          req.Email,
+		HashedPassword: hash,
+		ID:             userID,
+	}
+
+	dbUser, err := cfg.dbQueries.UpdateUser(r.Context(), params)
+	if err != nil {
+		log.Printf("Error updating user: %s", err)
+		respondWithError(w, http.StatusInternalServerError, "Error updating user")
+		return
+	}
+	user := mapUser(dbUser, "", "")
+	respondWithJSON(w, http.StatusOK, user)
+}
+
 func mapUser(u database.User, token, refreshToken string) User {
 	return User{
 		ID:           u.ID,
