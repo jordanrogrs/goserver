@@ -83,12 +83,26 @@ func cleanChirp(body string) string {
 }
 
 func (cfg *apiConfig) handlerGetChirps(w http.ResponseWriter, r *http.Request) {
-	dbChirps, err := cfg.dbQueries.GetChirps(r.Context())
+	authorID, err := getAuthorID(r)
+	if err != nil {
+		log.Printf("Author ID error: %s", err)
+		respondWithError(w, http.StatusBadRequest, "Author ID error")
+		return
+	}
+
+	var dbChirps []database.Chirp
+
+	if authorID != uuid.Nil {
+		dbChirps, err = cfg.dbQueries.GetChirpsByAuthor(r.Context(), authorID)
+	} else {
+		dbChirps, err = cfg.dbQueries.GetChirps(r.Context())
+	}
 	if err != nil {
 		log.Printf("Error getting chirps: %s", err)
 		respondWithError(w, http.StatusInternalServerError, "Error getting chirps")
 		return
 	}
+
 	chirps := []Chirp{}
 	for _, dbChirp := range dbChirps {
 		chirps = append(chirps, mapChirp(dbChirp))
@@ -165,4 +179,12 @@ func mapChirp(c database.Chirp) Chirp {
 		Body:      c.Body,
 		UserID:    c.UserID,
 	}
+}
+
+func getAuthorID(r *http.Request) (uuid.UUID, error) {
+	author := r.URL.Query().Get("author_id")
+	if author == "" {
+		return uuid.Nil, nil
+	}
+	return uuid.Parse(author)
 }
